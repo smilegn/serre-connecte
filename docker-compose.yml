@@ -1,5 +1,3 @@
-version: "3.8"
-
 services:
 
   # ── Broker MQTT ──────────────────────────────────────────────────────────────
@@ -14,9 +12,6 @@ services:
       - ./docker/mosquitto/data:/mosquitto/data
       - ./docker/mosquitto/log:/mosquitto/log
     healthcheck:
-      # Se connecte en tant que subscriber sur $SYS/# et attend 1 message pendant 3 s.
-      # $SYS/# est le topic système de Mosquitto, publié dès le démarrage.
-      # $$ dans le YAML échappe le $ pour éviter l'interpolation par Docker Compose.
       test: ["CMD", "mosquitto_sub", "-h", "localhost", "-t", "$$SYS/#", "-C", "1", "-W", "3"]
       interval: 10s
       timeout: 5s
@@ -26,13 +21,38 @@ services:
     networks:
       - serre-net
 
+  # ── ThingsBoard CE (profil "tb") ──────────────────────────────────────────────
+  # Lancer avec : docker compose --profile tb up -d
+  # Premier démarrage : 1-2 minutes (création du schéma PostgreSQL embarqué).
+  thingsboard:
+    image: thingsboard/tb-postgres:latest
+    container_name: serre-thingsboard
+    ports:
+      - "9090:9090"       # HTTP UI  →  http://localhost:9090
+      - "1884:1883"       # MQTT ThingsBoard (1884 hôte pour ne pas conflicte Mosquitto:1883)
+      - "5683:5683/udp"   # CoAP
+    volumes:
+      - ./docker/thingsboard/data:/data
+      - ./docker/thingsboard/logs:/var/log/thingsboard
+    environment:
+      TB_QUEUE_TYPE: in-memory   # file d'attente en mémoire, sans Kafka/RabbitMQ
+      INSTALL_TB: "true"         # crée/migre le schéma DB au démarrage (idempotent)
+      LOAD_DEMO: "false"
+    healthcheck:
+      # ThingsBoard est prêt quand /login répond — peut prendre 2 min au premier lancement.
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:9090/login || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 10
+      start_period: 120s
+    restart: unless-stopped
+    profiles: ["tb"]
+    networks:
+      - serre-net
+
   # ── Simulateurs ESP32 (profil "sim") ─────────────────────────────────────────
-  # Ces services ne démarrent PAS avec un simple "docker compose up".
   # Lancer avec : docker compose --profile sim up -d
-  #
-  # Chaque service représente un ESP32 physique dans une zone précise.
-  # Pour ajouter un 4e simulateur : copier un bloc ci-dessous, changer le nom
-  # du service, container_name, et les variables SITE/SERRE/ZONE.
+  # Pour ajouter un 4e simulateur : copier un bloc, changer nom + SITE/SERRE/ZONE.
 
   simulator-zone1:
     build: ./simulator

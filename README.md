@@ -29,7 +29,7 @@ Ventilateur         ◄───────────────┘
 | Service | Rôle | Port |
 |---|---|---|
 | **Mosquitto 2.0** | Broker MQTT | 1883 |
-| **ThingsBoard CE** | Plateforme IoT (règles, alertes, device management) | 8080 |
+| **ThingsBoard CE** | Plateforme IoT (règles, alertes, device management) | 9090 (UI), 1884 (MQTT) |
 | **Node-RED** | Logique de contrôle automatisé | 1880 |
 | **InfluxDB** | Base de données séries temporelles | 8086 |
 | **Grafana** | Dashboards & visualisation | 3000 |
@@ -68,7 +68,8 @@ Documentation complète : [docs/mqtt-topics.md](docs/mqtt-topics.md)
 ```
 serre-connectee/
 ├── docker/
-│   └── mosquitto/          # Config Mosquitto (mosquitto.conf)
+│   ├── mosquitto/          # Config Mosquitto (mosquitto.conf)
+│   └── thingsboard/        # Volumes TB (data/, logs/) — exclus de git
 ├── simulator/              # Simulateur ESP32 (Python)
 │   ├── simulator.py
 │   ├── requirements.txt
@@ -88,20 +89,25 @@ serre-connectee/
 # Mosquitto seul
 docker compose up -d
 
-# Mosquitto + les 3 simulateurs (profil "sim")
-docker compose --profile sim up -d
+# Mosquitto + ThingsBoard
+docker compose --profile tb up -d
+
+# Tout le stack : Mosquitto + ThingsBoard + 3 simulateurs
+docker compose --profile sim --profile tb up -d
 
 # Suivre les logs en temps réel
-docker compose --profile sim logs -f
+docker compose --profile sim --profile tb logs -f
 
-# Observer tous les messages MQTT (dans un autre terminal)
+# Observer les messages MQTT (dans un autre terminal)
 .\scripts\test-mqtt.ps1          # Windows
 bash scripts/test-mqtt.sh        # Linux / macOS / WSL
 ```
 
-> Les simulateurs sont dans le **profil `sim`** : ils ne démarrent pas avec un simple
-> `docker compose up`. Cela permet de lancer Mosquitto seul pendant le développement
-> et d'activer les simulateurs uniquement quand on en a besoin.
+> Les profils Docker Compose permettent de choisir ce qui démarre :
+> - Pas de profil → **Mosquitto seul**
+> - `--profile tb` → **+ ThingsBoard** (UI sur http://localhost:9090)
+> - `--profile sim` → **+ les simulateurs ESP32**
+> - Les deux ensemble → **stack complet**
 
 Pour le mode Python local ou ajouter une 4e zone, voir [simulator/README.md](simulator/README.md).
 
@@ -109,7 +115,7 @@ Pour le mode Python local ou ajouter une 4e zone, voir [simulator/README.md](sim
 
 - [x] **Étape 1** — Structure projet + Mosquitto
 - [x] **Étape 2** — Simulateur Python ESP32
-- [ ] **Étape 3** — ThingsBoard CE + intégration MQTT
+- [x] **Étape 3** — ThingsBoard CE (déployé) + intégration MQTT (étape 4)
 - [ ] **Étape 4** — InfluxDB + Grafana
 - [ ] **Étape 5** — Node-RED (logique de contrôle)
 - [ ] **Étape 6** — Firmware ESP32 réel
