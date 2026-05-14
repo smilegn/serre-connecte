@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*.pyo
+.venv/
+venv/
+env/
+*.egg-info/
+dist/
+build/
+
+# Docker volumes (données persistantes locales)
+docker/mosquitto/data/
+docker/mosquitto/log/
+docker/influxdb/data/
+docker/grafana/data/
+docker/thingsboard/data/
+docker/node-red/data/
+
+# Secrets & config locaux
+.env
+.env.local
+secrets/
+
+# Éditeurs
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
