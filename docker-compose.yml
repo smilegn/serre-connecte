@@ -22,7 +22,6 @@ services:
       - serre-net
 
   # ── ThingsBoard CE (profil "tb") ──────────────────────────────────────────────
-  # Lancer avec : docker compose --profile tb up -d
   # Premier démarrage : 1-2 minutes (création du schéma PostgreSQL embarqué).
   thingsboard:
     image: thingsboard/tb-postgres:latest
@@ -35,11 +34,10 @@ services:
       - ./docker/thingsboard/data:/data
       - ./docker/thingsboard/logs:/var/log/thingsboard
     environment:
-      TB_QUEUE_TYPE: in-memory   # file d'attente en mémoire, sans Kafka/RabbitMQ
-      INSTALL_TB: "true"         # crée/migre le schéma DB au démarrage (idempotent)
+      TB_QUEUE_TYPE: in-memory
+      INSTALL_TB: "true"
       LOAD_DEMO: "false"
     healthcheck:
-      # ThingsBoard est prêt quand /login répond — peut prendre 2 min au premier lancement.
       test: ["CMD-SHELL", "wget -q --spider http://localhost:9090/login || exit 1"]
       interval: 30s
       timeout: 10s
@@ -50,8 +48,31 @@ services:
     networks:
       - serre-net
 
+  # ── Bridge Mosquitto → ThingsBoard (profil "tb") ──────────────────────────────
+  # Relaie les mesures de serres/# vers l'API MQTT ThingsBoard.
+  # Prérequis : renseigner bridge/config/devices.yaml avec les vrais tokens.
+  bridge:
+    build: ./bridge
+    container_name: serre-bridge
+    environment:
+      MQTT_BROKER: mosquitto      # service name = DNS interne Docker
+      MQTT_PORT: "1883"
+      TB_BROKER: thingsboard      # service name (pas le container_name)
+      TB_PORT: "1883"             # port interne — pas 1884 (mapping hôte)
+      BUFFER_FLUSH_INTERVAL: "1.0"
+    volumes:
+      - ./bridge/config:/app/config:ro   # lecture seule pour la sécurité
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      thingsboard:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["tb"]
+    networks:
+      - serre-net
+
   # ── Simulateurs ESP32 (profil "sim") ─────────────────────────────────────────
-  # Lancer avec : docker compose --profile sim up -d
   # Pour ajouter un 4e simulateur : copier un bloc, changer nom + SITE/SERRE/ZONE.
 
   simulator-zone1:

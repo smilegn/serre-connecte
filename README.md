@@ -12,8 +12,8 @@ chaque serre divisée en **plusieurs zones** avec ses propres capteurs et action
 ESP32 (terrain)          PC local (Docker)
 ────────────────         ──────────────────────────────────────────────────────
 SHT31 (T°/humidité) ─┐
-Capteur sol         ──┤──MQTT──► Mosquitto ──► ThingsBoard CE (règles & alertes)
-BH1750 (luminosité) ─┘              │
+Capteur sol         ──┤──MQTT──► Mosquitto ──► Bridge Python ──► ThingsBoard CE
+BH1750 (luminosité) ─┘              │              (relay)        (règles, alertes)
 Pompe d'irrigation  ◄───────────────┤──► Node-RED (logique de contrôle)
 Ventilateur         ◄───────────────┘
                                     │
@@ -22,6 +22,8 @@ Ventilateur         ◄───────────────┘
                                Grafana (dashboards)
 
 [Pendant le dev] Simulateur Python ──► remplace l'ESP32
+
+Flux complet : Simulateur/ESP32 → Mosquitto → Bridge → ThingsBoard
 ```
 
 ## Stack technique
@@ -70,6 +72,11 @@ serre-connectee/
 ├── docker/
 │   ├── mosquitto/          # Config Mosquitto (mosquitto.conf)
 │   └── thingsboard/        # Volumes TB (data/, logs/) — exclus de git
+├── bridge/                 # Bridge Mosquitto → ThingsBoard (Python)
+│   ├── bridge.py
+│   ├── config/
+│   │   ├── devices.yaml.example  # Template (versionné)
+│   │   └── devices.yaml          # Tokens réels (gitignore — à créer)
 ├── simulator/              # Simulateur ESP32 (Python)
 │   ├── simulator.py
 │   ├── requirements.txt
@@ -111,11 +118,16 @@ bash scripts/test-mqtt.sh        # Linux / macOS / WSL
 
 Pour le mode Python local ou ajouter une 4e zone, voir [simulator/README.md](simulator/README.md).
 
+> **Avant de lancer le profil `tb`** : renseigner les tokens ThingsBoard dans
+> `bridge/config/devices.yaml` (copier depuis `bridge/config/devices.yaml.example`).
+> Sans tokens valides, le bridge démarre mais ne peut pas authentifier les devices.
+
 ## Déploiement par étapes
 
 - [x] **Étape 1** — Structure projet + Mosquitto
 - [x] **Étape 2** — Simulateur Python ESP32
-- [x] **Étape 3** — ThingsBoard CE (déployé) + intégration MQTT (étape 4)
-- [ ] **Étape 4** — InfluxDB + Grafana
-- [ ] **Étape 5** — Node-RED (logique de contrôle)
-- [ ] **Étape 6** — Firmware ESP32 réel
+- [x] **Étape 3** — ThingsBoard CE déployé
+- [x] **Étape 4** — Bridge MQTT Mosquitto → ThingsBoard
+- [ ] **Étape 5** — InfluxDB + Grafana
+- [ ] **Étape 6** — Node-RED (logique de contrôle)
+- [ ] **Étape 7** — Firmware ESP32 réel

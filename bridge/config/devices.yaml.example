@@ -1,0 +1,23 @@
+# Mapping site/serre/zone → token ThingsBoard
+#
+# Copier ce fichier en devices.yaml et renseigner les vrais tokens.
+# IMPORTANT : ne jamais versionner devices.yaml (contient des secrets).
+#
+# Trouver les tokens dans ThingsBoard :
+#   Tenant Admin → Devices → [nom du device] → bouton "Copy access token"
+
+devices:
+  - site: lyon
+    serre: serre1
+    zone: zone1
+    tb_token: "REMPLACER_PAR_TOKEN_REEL"
+
+  - site: lyon
+    serre: serre1
+    zone: zone-tomates
+    tb_token: "REMPLACER_PAR_TOKEN_REEL"
+
+  - site: marseille
+    serre: tunnel-nord
+    zone: zone1
+    tb_token: "REMPLACER_PAR_TOKEN_REEL"
