@@ -3,20 +3,25 @@
 Système de serre connectée local-first : acquisition de données environnementales,
 pilotage automatique de l'irrigation et de la ventilation, dashboards en temps réel.
 
+Conçu pour supporter **plusieurs sites géographiques**, chacun contenant **plusieurs serres**,
+chaque serre divisée en **plusieurs zones** avec ses propres capteurs et actionneurs.
+
 ## Architecture
 
 ```
 ESP32 (terrain)          PC local (Docker)
-─────────────            ──────────────────────────────────────────────────────
+────────────────         ──────────────────────────────────────────────────────
 SHT31 (T°/humidité) ─┐
-Capteur sol capacitif─┤──MQTT──► Mosquitto ──► ThingsBoard CE (règles & alertes)
+Capteur sol         ──┤──MQTT──► Mosquitto ──► ThingsBoard CE (règles & alertes)
 BH1750 (luminosité) ─┘              │
 Pompe d'irrigation  ◄───────────────┤──► Node-RED (logique de contrôle)
 Ventilateur         ◄───────────────┘
                                     │
-                               InfluxDB (stockage TS)
+                               InfluxDB (stockage séries temporelles)
                                     │
                                Grafana (dashboards)
+
+[Pendant le dev] Simulateur Python ──► remplace l'ESP32
 ```
 
 ## Stack technique
@@ -39,28 +44,40 @@ Ventilateur         ◄───────────────┘
 - Pompe d'irrigation + relais
 - Ventilateur + relais
 
-## Topics MQTT
+## Convention de Topics MQTT (multi-sites/serres/zones)
+
+Structure : `serres/<site>/<serre>/<zone>/<categorie>/<mesure>`
 
 ```
-serre/capteurs/temperature       # °C
-serre/capteurs/humidite_air      # %RH
-serre/capteurs/humidite_sol      # % (0-100)
-serre/capteurs/luminosite        # lux
-
-serre/actionneurs/pompe          # "ON" / "OFF"
-serre/actionneurs/ventilation    # "ON" / "OFF"
+serres/lyon/serre1/zone-tomates/air/temperature   # float, °C
+serres/lyon/serre1/zone-tomates/air/humidite       # float, %RH
+serres/lyon/serre1/zone-tomates/sol/humidite       # float, %
+serres/lyon/serre1/zone-tomates/lumiere/lux        # int, lux
+serres/lyon/serre1/zone-tomates/co2                # int, ppm
+serres/lyon/serre1/zone-tomates/status             # "online"/"offline" (retained, LWT)
+serres/lyon/serre1/zone-tomates/etat/pompe         # "ON"/"OFF"
+serres/lyon/serre1/zone-tomates/etat/ventilation   # int, % PWM
+serres/lyon/serre1/zone-tomates/cmd/pompe          # commande : "ON"/"OFF"
+serres/lyon/serre1/zone-tomates/cmd/ventilation    # commande : int 0-100
 ```
+
+Documentation complète : [docs/mqtt-topics.md](docs/mqtt-topics.md)
 
 ## Structure du dépôt
 
 ```
 serre-connectee/
 ├── docker/
-│   └── mosquitto/          # Config Mosquitto
+│   └── mosquitto/          # Config Mosquitto (mosquitto.conf)
 ├── simulator/              # Simulateur ESP32 (Python)
-├── esp32/                  # Firmware MicroPython / Arduino
-├── node-red/               # Flows Node-RED exportés
-├── docs/                   # Documentation, schémas
+│   ├── simulator.py
+│   ├── requirements.txt
+│   ├── .env.example
+│   └── README.md
+├── esp32/                  # Firmware MicroPython / Arduino (à venir)
+├── node-red/               # Flows Node-RED exportés (à venir)
+├── docs/
+│   └── mqtt-topics.md      # Convention de topics MQTT
 ├── scripts/                # Scripts utilitaires
 └── docker-compose.yml
 ```
@@ -68,21 +85,26 @@ serre-connectee/
 ## Démarrage rapide
 
 ```bash
-# Lancer Mosquitto
+# 1. Lancer Mosquitto
 docker compose up -d
 
-# Vérifier les logs
-docker compose logs -f mosquitto
+# 2. Lancer le simulateur
+cd simulator
+python -m venv .venv && .venv\Scripts\activate   # Windows
+pip install -r requirements.txt
+cp .env.example .env                             # éditer SITE, SERRE, ZONE
+python simulator.py
 
-# Tester le broker (nécessite mosquitto-clients)
-mosquitto_sub -h localhost -t "serre/#" -v
-mosquitto_pub -h localhost -t "serre/capteurs/temperature" -m "22.5"
+# 3. Observer les messages MQTT (dans un autre terminal)
+mosquitto_sub -h localhost -t "serres/#" -v
 ```
+
+Pour lancer **plusieurs zones en parallèle**, voir [simulator/README.md](simulator/README.md).
 
 ## Déploiement par étapes
 
 - [x] **Étape 1** — Structure projet + Mosquitto
-- [ ] **Étape 2** — Simulateur Python ESP32
+- [x] **Étape 2** — Simulateur Python ESP32
 - [ ] **Étape 3** — ThingsBoard CE + intégration MQTT
 - [ ] **Étape 4** — InfluxDB + Grafana
 - [ ] **Étape 5** — Node-RED (logique de contrôle)
