@@ -1,6 +1,8 @@
 version: "3.8"
 
 services:
+
+  # ── Broker MQTT ──────────────────────────────────────────────────────────────
   mosquitto:
     image: eclipse-mosquitto:2.0
     container_name: serre-mosquitto
@@ -11,8 +13,83 @@ services:
       - ./docker/mosquitto/config/mosquitto.conf:/mosquitto/config/mosquitto.conf
       - ./docker/mosquitto/data:/mosquitto/data
       - ./docker/mosquitto/log:/mosquitto/log
+    healthcheck:
+      # Se connecte en tant que subscriber sur $SYS/# et attend 1 message pendant 3 s.
+      # $SYS/# est le topic système de Mosquitto, publié dès le démarrage.
+      # $$ dans le YAML échappe le $ pour éviter l'interpolation par Docker Compose.
+      test: ["CMD", "mosquitto_sub", "-h", "localhost", "-t", "$$SYS/#", "-C", "1", "-W", "3"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
     restart: unless-stopped
+    networks:
+      - serre-net
 
+  # ── Simulateurs ESP32 (profil "sim") ─────────────────────────────────────────
+  # Ces services ne démarrent PAS avec un simple "docker compose up".
+  # Lancer avec : docker compose --profile sim up -d
+  #
+  # Chaque service représente un ESP32 physique dans une zone précise.
+  # Pour ajouter un 4e simulateur : copier un bloc ci-dessous, changer le nom
+  # du service, container_name, et les variables SITE/SERRE/ZONE.
+
+  simulator-zone1:
+    build: ./simulator
+    container_name: serre-simulator-zone1
+    environment:
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: "1883"
+      SITE: lyon
+      SERRE: serre1
+      ZONE: zone1
+      INTERVAL_SECONDS: "5"
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["sim"]
+    networks:
+      - serre-net
+
+  simulator-zone2:
+    build: ./simulator
+    container_name: serre-simulator-zone2
+    environment:
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: "1883"
+      SITE: lyon
+      SERRE: serre1
+      ZONE: zone-tomates
+      INTERVAL_SECONDS: "5"
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["sim"]
+    networks:
+      - serre-net
+
+  simulator-marseille:
+    build: ./simulator
+    container_name: serre-simulator-marseille
+    environment:
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: "1883"
+      SITE: marseille
+      SERRE: tunnel-nord
+      ZONE: zone1
+      INTERVAL_SECONDS: "5"
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["sim"]
+    networks:
+      - serre-net
+
+# ── Réseau interne ────────────────────────────────────────────────────────────
 networks:
-  default:
+  serre-net:
     name: serre-network
+    driver: bridge

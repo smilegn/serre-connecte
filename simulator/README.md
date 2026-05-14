@@ -3,12 +3,48 @@
 Remplace l'ESP32 physique pendant le développement. Publie des données de capteurs
 réalistes sur MQTT et répond aux commandes pompe/ventilation.
 
-## Prérequis
+---
+
+## Lancement via Docker (recommandé)
+
+Pas besoin d'installer Python. Tout passe par Docker Compose depuis la racine du projet.
+
+```bash
+# Construire l'image et lancer Mosquitto + les 3 simulateurs
+docker compose --profile sim up -d
+
+# Suivre les logs de tous les simulateurs
+docker compose --profile sim logs -f
+
+# Logs d'un seul simulateur
+docker compose logs -f simulator-zone1
+
+# Arrêter les simulateurs (sans toucher à Mosquitto)
+docker compose --profile sim stop simulator-zone1 simulator-zone2 simulator-marseille
+```
+
+### Différence localhost vs mosquitto
+
+| Mode | `MQTT_BROKER` | Pourquoi |
+|---|---|---|
+| **Docker** | `mosquitto` | Résolution DNS interne au réseau `serre-network` |
+| **Local Python** | `localhost` | Mosquitto est joignable sur le port 1883 de la machine hôte |
+
+En Docker, les containers partagent le réseau `serre-net` et se trouvent par **nom de service**.
+`mosquitto` dans le compose est le DNS hostname du broker pour tous les autres containers.
+
+---
+
+## Lancement local Python (pour debug)
+
+Utile pour itérer rapidement sur le code sans reconstruire l'image.
+
+### Prérequis
 
 - Python 3.10+
-- Mosquitto en cours d'exécution (`docker compose up -d` à la racine du projet)
+- Mosquitto en cours d'exécution (`docker compose up -d` à la racine)
 
-## Installation
+### Installation
 
 ```bash
 cd simulator
@@ -16,87 +52,93 @@ python -m venv .venv
 
 # Windows
 .venv\Scripts\activate
-
 # Linux / macOS
 source .venv/bin/activate
 
 pip install -r requirements.txt
 ```
 
-## Configuration
-
-Copiez `.env.example` en `.env` et ajustez les valeurs :
+### Configuration
 
 ```bash
 cp .env.example .env
+# Éditer .env : MQTT_BROKER=localhost, puis SITE/SERRE/ZONE
 ```
 
 | Variable | Description | Défaut |
 |---|---|---|
-| `MQTT_BROKER` | Adresse du broker Mosquitto | `localhost` |
+| `MQTT_BROKER` | Adresse du broker | `localhost` |
 | `MQTT_PORT` | Port MQTT | `1883` |
-| `SITE` | Identifiant du site géographique | — |
-| `SERRE` | Identifiant de la serre | — |
-| `ZONE` | Identifiant de la zone | — |
-| `INTERVAL_SECONDS` | Fréquence de publication (s) | `5` |
+| `SITE` | Site géographique | — (obligatoire) |
+| `SERRE` | Identifiant de la serre | — (obligatoire) |
+| `ZONE` | Identifiant de la zone | — (obligatoire) |
+| `INTERVAL_SECONDS` | Fréquence de publication | `5` |
 
-`SITE`, `SERRE` et `ZONE` sont **obligatoires** — le simulateur refuse de démarrer sans eux.
-
-## Lancer un simulateur
+### Lancer
 
 ```bash
-# Avec le .env par défaut
 python simulator.py
 
 # Ou en passant les variables directement
 SITE=marseille SERRE=tunnel-nord ZONE=germoir python simulator.py
 ```
 
+---
+
 ## Lancer plusieurs simulateurs en parallèle
 
-Chaque simulateur représente **une zone** avec un ESP32 distinct.
-Lancez-les dans des terminaux séparés avec des identités différentes.
+### Via Docker (préféré)
 
-### Terminal 1 — Lyon, serre1, zone-tomates
+Les 3 services du `docker-compose.yml` tournent simultanément avec une seule commande :
 
 ```bash
+docker compose --profile sim up -d
+# → simulator-zone1   : lyon / serre1 / zone1
+# → simulator-zone2   : lyon / serre1 / zone-tomates
+# → simulator-marseille : marseille / tunnel-nord / zone1
+```
+
+### Ajouter un 4e simulateur dans docker-compose.yml
+
+Copier un bloc existant et changer le nom + les 3 variables d'identité :
+
+```yaml
+  simulator-paris:                          # nom du service (unique)
+    build: ./simulator
+    container_name: serre-simulator-paris   # nom du container (unique)
+    environment:
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: "1883"
+      SITE: paris
+      SERRE: serre-b
+      ZONE: zone-laitue
+      INTERVAL_SECONDS: "5"
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["sim"]
+    networks:
+      - serre-net
+```
+
+Puis reconstruire si l'image a changé :
+
+```bash
+docker compose --profile sim up -d --build
+```
+
+### Via Python local (plusieurs terminaux)
+
+```bash
+# Terminal 1
 SITE=lyon SERRE=serre1 ZONE=zone-tomates python simulator.py
-```
 
-### Terminal 2 — Lyon, serre1, zone-concombres
-
-```bash
-SITE=lyon SERRE=serre1 ZONE=zone-concombres python simulator.py
-```
-
-### Terminal 3 — Marseille, tunnel-nord, germoir
-
-```bash
+# Terminal 2
 SITE=marseille SERRE=tunnel-nord ZONE=germoir python simulator.py
 ```
 
-Chaque instance publie sur son propre topic base (`serres/<site>/<serre>/<zone>/...`)
-et s'inscrit uniquement sur ses propres topics de commande — ils ne s'interfèrent pas.
-
-### Avec des fichiers .env distincts
-
-Si vous préférez éviter les variables inline, créez un `.env` par instance :
-
-```
-.env.lyon-tomates      SITE=lyon  SERRE=serre1  ZONE=zone-tomates
-.env.lyon-concombres   SITE=lyon  SERRE=serre1  ZONE=zone-concombres
-.env.marseille         SITE=marseille  SERRE=tunnel-nord  ZONE=germoir
-```
-
-Puis lancez avec :
-
-```bash
-# PowerShell
-(Get-Content .env.lyon-tomates) | ForEach-Object { $_ } | Set-Content .env; python simulator.py
-
-# bash / WSL
-env $(cat .env.lyon-tomates | xargs) python simulator.py
-```
+---
 
 ## Comportement simulé
 
@@ -112,16 +154,16 @@ env $(cat .env.lyon-tomates | xargs) python simulator.py
 
 ```bash
 # Activer la pompe (arrosage 30 s)
-mosquitto_pub -h localhost -t "serres/lyon/serre1/zone-tomates/cmd/pompe" -m "ON"
+mosquitto_pub -h localhost -t "serres/lyon/serre1/zone1/cmd/pompe" -m "ON"
 
 # Couper la pompe
-mosquitto_pub -h localhost -t "serres/lyon/serre1/zone-tomates/cmd/pompe" -m "OFF"
+mosquitto_pub -h localhost -t "serres/lyon/serre1/zone1/cmd/pompe" -m "OFF"
 
 # Régler la ventilation à 60 %
-mosquitto_pub -h localhost -t "serres/lyon/serre1/zone-tomates/cmd/ventilation" -m "60"
+mosquitto_pub -h localhost -t "serres/lyon/serre1/zone1/cmd/ventilation" -m "60"
 ```
 
 ## Arrêt propre
 
 `Ctrl+C` publie `offline` sur le topic `status` (retained) avant de se déconnecter.
-Le Last Will Testament (LWT) assure la même publication si la connexion est perdue brutalement.
+Le Last Will Testament (LWT) déclenche la même publication si la connexion est perdue brutalement.

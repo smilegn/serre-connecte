@@ -85,21 +85,25 @@ serre-connectee/
 ## Démarrage rapide
 
 ```bash
-# 1. Lancer Mosquitto
+# Mosquitto seul
 docker compose up -d
 
-# 2. Lancer le simulateur
-cd simulator
-python -m venv .venv && .venv\Scripts\activate   # Windows
-pip install -r requirements.txt
-cp .env.example .env                             # éditer SITE, SERRE, ZONE
-python simulator.py
+# Mosquitto + les 3 simulateurs (profil "sim")
+docker compose --profile sim up -d
 
-# 3. Observer les messages MQTT (dans un autre terminal)
-mosquitto_sub -h localhost -t "serres/#" -v
+# Suivre les logs en temps réel
+docker compose --profile sim logs -f
+
+# Observer tous les messages MQTT (dans un autre terminal)
+.\scripts\test-mqtt.ps1          # Windows
+bash scripts/test-mqtt.sh        # Linux / macOS / WSL
 ```
 
-Pour lancer **plusieurs zones en parallèle**, voir [simulator/README.md](simulator/README.md).
+> Les simulateurs sont dans le **profil `sim`** : ils ne démarrent pas avec un simple
+> `docker compose up`. Cela permet de lancer Mosquitto seul pendant le développement
+> et d'activer les simulateurs uniquement quand on en a besoin.
+
+Pour le mode Python local ou ajouter une 4e zone, voir [simulator/README.md](simulator/README.md).
 
 ## Déploiement par étapes
 

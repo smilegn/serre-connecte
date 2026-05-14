@@ -119,6 +119,31 @@ def update_soil_humidity(ts: float) -> float:
     return round(state.soil_humidity, 1)
 
 
+# ── Connexion avec retry ───────────────────────────────────────────────────────
+def connect_with_retry(client: mqtt.Client, max_wait: int = 30) -> None:
+    """Tente de se connecter à Mosquitto avec backoff exponentiel plafonné à max_wait s.
+
+    Utile en mode Docker : le simulateur démarre parfois avant que Mosquitto soit prêt,
+    même avec depends_on/healthcheck (la fenêtre entre healthy et accept() reste courte).
+    """
+    wait = 1
+    deadline = time.time() + max_wait
+    while True:
+        try:
+            client.connect(BROKER, PORT, keepalive=60)
+            return
+        except OSError as exc:
+            remaining = deadline - time.time()
+            if remaining <= 0:
+                raise SystemExit(
+                    f"Impossible de se connecter à {BROKER}:{PORT} après {max_wait} s"
+                ) from exc
+            actual_wait = min(wait, remaining)
+            log.warning("Connexion échouée — retry dans %ds (%s)", int(actual_wait), exc)
+            time.sleep(actual_wait)
+            wait = min(wait * 2, 10)  # doublement jusqu'à 10 s max entre deux essais
+
+
 # ── Callbacks MQTT ─────────────────────────────────────────────────────────────
 def on_connect(client: mqtt.Client, userdata: None, flags: dict, rc: int) -> None:
     """Souscrit aux topics de commande dès la connexion établie."""
@@ -207,7 +232,7 @@ def main() -> None:
     signal.signal(signal.SIGTERM, _shutdown)
 
     log.info("Connexion à %s:%d...", BROKER, PORT)
-    client.connect(BROKER, PORT, keepalive=60)
+    connect_with_retry(client)
     client.loop_start()
 
     time.sleep(1.0)  # laisser on_connect s'exécuter avant la première publication
