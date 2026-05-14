@@ -55,17 +55,44 @@ services:
     build: ./bridge
     container_name: serre-bridge
     environment:
-      MQTT_BROKER: mosquitto      # service name = DNS interne Docker
+      MQTT_BROKER: mosquitto
       MQTT_PORT: "1883"
-      TB_BROKER: thingsboard      # service name (pas le container_name)
-      TB_PORT: "1883"             # port interne — pas 1884 (mapping hôte)
+      TB_BROKER: thingsboard
+      TB_PORT: "1883"
       BUFFER_FLUSH_INTERVAL: "1.0"
     volumes:
-      - ./bridge/config:/app/config:ro   # lecture seule pour la sécurité
+      - ./bridge/config:/app/config:ro
     depends_on:
       mosquitto:
         condition: service_healthy
       thingsboard:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["tb"]
+    networks:
+      - serre-net
+
+  # ── Node-RED (profil "tb") ────────────────────────────────────────────────────
+  # UI de programmation visuelle des règles de contrôle.
+  # Accès : http://localhost:1880
+  # Les flows sont persistés dans docker/nodered/data/ (volume).
+  nodered:
+    image: nodered/node-red:latest
+    container_name: serre-nodered
+    ports:
+      - "1880:1880"
+    volumes:
+      - ./docker/nodered/data:/data
+    environment:
+      TZ: Europe/Paris
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q --spider http://localhost:1880 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    depends_on:
+      mosquitto:
         condition: service_healthy
     restart: unless-stopped
     profiles: ["tb"]

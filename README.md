@@ -11,19 +11,24 @@ chaque serre divisée en **plusieurs zones** avec ses propres capteurs et action
 ```
 ESP32 (terrain)          PC local (Docker)
 ────────────────         ──────────────────────────────────────────────────────
-SHT31 (T°/humidité) ─┐
-Capteur sol         ──┤──MQTT──► Mosquitto ──► Bridge Python ──► ThingsBoard CE
-BH1750 (luminosité) ─┘              │              (relay)        (règles, alertes)
-Pompe d'irrigation  ◄───────────────┤──► Node-RED (logique de contrôle)
-Ventilateur         ◄───────────────┘
+SHT31 (T°/humidité) ─┐                         ┌──► Bridge ──► ThingsBoard (9090)
+Capteur sol         ──┼──MQTT──► Mosquitto ─────┤
+BH1750 (luminosité) ─┘              ▲           └──► InfluxDB ──► Grafana (3000)
                                     │
-                               InfluxDB (stockage séries temporelles)
-                                    │
-                               Grafana (dashboards)
+Pompe / Ventilateur ◄───cmd/*───────┴─────────────── Node-RED (1880)
+                                                      (seuils, délais, règles)
 
 [Pendant le dev] Simulateur Python ──► remplace l'ESP32
+```
 
-Flux complet : Simulateur/ESP32 → Mosquitto → Bridge → ThingsBoard
+**Flux de données**
+
+```
+Capteurs ──► Mosquitto ──► Bridge ──► ThingsBoard  (visualisation, alertes)
+                 │
+             Node-RED  (décision : seuils, cooldowns, règles)
+                 │
+             Mosquitto ──► Actionneurs  (pompe ON/OFF, ventilation 0-100%)
 ```
 
 ## Stack technique
@@ -112,7 +117,7 @@ bash scripts/test-mqtt.sh        # Linux / macOS / WSL
 
 > Les profils Docker Compose permettent de choisir ce qui démarre :
 > - Pas de profil → **Mosquitto seul**
-> - `--profile tb` → **+ ThingsBoard** (UI sur http://localhost:9090)
+> - `--profile tb` → **+ ThingsBoard** (9090) + **Bridge** + **Node-RED** (1880)
 > - `--profile sim` → **+ les simulateurs ESP32**
 > - Les deux ensemble → **stack complet**
 
@@ -128,6 +133,6 @@ Pour le mode Python local ou ajouter une 4e zone, voir [simulator/README.md](sim
 - [x] **Étape 2** — Simulateur Python ESP32
 - [x] **Étape 3** — ThingsBoard CE déployé
 - [x] **Étape 4** — Bridge MQTT Mosquitto → ThingsBoard
-- [ ] **Étape 5** — InfluxDB + Grafana
-- [ ] **Étape 6** — Node-RED (logique de contrôle)
+- [x] **Étape 5** — Node-RED (logique de contrôle)
+- [ ] **Étape 6** — InfluxDB + Grafana
 - [ ] **Étape 7** — Firmware ESP32 réel

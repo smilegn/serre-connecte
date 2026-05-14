@@ -16,7 +16,7 @@ docker/influxdb/data/
 docker/grafana/data/
 docker/thingsboard/data/
 docker/thingsboard/logs/
-docker/node-red/data/
+docker/nodered/data/
 
 # Secrets & config locaux
 .env
