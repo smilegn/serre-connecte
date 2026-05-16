@@ -1,23 +1,35 @@
-# Mapping site/serre/zone → token ThingsBoard
+# Mapping customer/site/serre/zone → device ThingsBoard
+#
+# Architecture multi-customer :
+# - customer : identifiant du client final (préfixe "c-", ex: c-jean, c-acme)
+#              doit correspondre EXACTEMENT à la variable CUSTOMER du simulateur
+#              et au Title du Customer dans ThingsBoard
+# - tb_device_name : nom du device dans l'UI ThingsBoard (pour référence humaine)
+#                    format recommandé : <zone>-<customer>-<site>
+# - tb_token : token d'accès MQTT du device
+#              ThingsBoard → Tenant Admin → Devices → [device] → Copy access token
 #
 # Copier ce fichier en devices.yaml et renseigner les vrais tokens.
-# IMPORTANT : ne jamais versionner devices.yaml (contient des secrets).
-#
-# Trouver les tokens dans ThingsBoard :
-#   Tenant Admin → Devices → [nom du device] → bouton "Copy access token"
+# IMPORTANT : ne JAMAIS versionner devices.yaml (contient des secrets).
 
 devices:
-  - site: lyon
+  - customer: c-jean
+    site: lyon
     serre: serre1
     zone: zone1
+    tb_device_name: "zone1-c-jean-lyon"
     tb_token: "REMPLACER_PAR_TOKEN_REEL"
 
-  - site: lyon
+  - customer: c-jean
+    site: lyon
     serre: serre1
     zone: zone-tomates
+    tb_device_name: "zone-tomates-c-jean-lyon"
     tb_token: "REMPLACER_PAR_TOKEN_REEL"
 
-  - site: marseille
+  - customer: c-acme
+    site: marseille
     serre: tunnel-nord
     zone: zone1
+    tb_device_name: "zone1-c-acme-marseille"
     tb_token: "REMPLACER_PAR_TOKEN_REEL"

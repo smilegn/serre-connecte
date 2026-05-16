@@ -79,10 +79,89 @@ docker compose --profile tb up -d
 
 ---
 
-## Prochaine étape (étape 4)
+## Configuration multi-customer (Étape 6)
 
-Configurer la passerelle entre Mosquitto et ThingsBoard :
-- Créer un *Gateway Device* dans ThingsBoard (Tenant Admin → Devices)
-- Configurer l'intégration MQTT pour lire les topics `serres/#`
-- Mapper `serres/<site>/<serre>/<zone>/...` vers des devices ThingsBoard
-- Créer un premier dashboard de visualisation
+### Contexte
+
+L'architecture multi-customer permet à chaque agriculteur de voir uniquement
+ses propres serres dans l'app mobile ThingsBoard. Le Tenant Admin voit tout.
+
+> **Migration depuis la version précédente** : si des devices existent avec l'ancienne
+> convention (sans customer dans le nom, ex : `zone1-lyon`), supprimez-les TOUS avant
+> de continuer — Devices → sélectionner → icône Delete → Confirmer.
+
+---
+
+### a) Créer les Customers
+
+1. Connecté en **Tenant Administrator** → menu **Customers** → bouton **+** (bas-droit)
+2. Pour **c-jean** :
+   - **Title** : `c-jean`  ← doit correspondre EXACTEMENT à `CUSTOMER=c-jean` dans Docker
+   - **Description** : "Jean Dupont — Agriculteur Lyon" (optionnel)
+   - **Add**
+3. Répéter avec **Title** : `c-acme`
+
+> Le Title est l'identifiant technique — il sera comparé mot pour mot avec la variable
+> d'environnement `CUSTOMER` du simulateur et le segment `<customer>` des topics MQTT.
+
+---
+
+### b) Créer les Devices (nouvelle convention de nommage)
+
+Format recommandé : `<zone>-<customer>-<site>` — identifie d'un coup d'œil le customer
+et le site depuis la vue admin.
+
+Pour chaque device :
+1. **Tenant Admin** → **Devices** → bouton **+**
+2. Renseigner le **Name** (voir tableau)
+3. **Device profile** : `default` → **Add**
+4. Sur la fiche du device → onglet **Credentials** → **Copy access token**
+   (garder dans un bloc-notes, nécessaire pour `devices.yaml`)
+
+| Device Name | Customer cible |
+|---|---|
+| `zone1-c-jean-lyon` | c-jean |
+| `zone-tomates-c-jean-lyon` | c-jean |
+| `zone1-c-acme-marseille` | c-acme |
+
+---
+
+### c) Assigner les Devices aux Customers
+
+1. **Devices** → cliquer sur le device
+2. Icône **Manage customer** (silhouette avec +, barre du haut)
+3. Sélectionner le customer dans la liste → **Assign**
+
+| Device | Assigner à |
+|---|---|
+| `zone1-c-jean-lyon` | c-jean |
+| `zone-tomates-c-jean-lyon` | c-jean |
+| `zone1-c-acme-marseille` | c-acme |
+
+> Une fois assigné, un device est **visible uniquement par son customer** dans l'app mobile.
+> Le Tenant Admin les voit tous dans sa vue globale.
+
+---
+
+### d) Créer les Utilisateurs Customer
+
+Les Customer Users se connectent à l'app mobile et ne voient que leurs serres.
+
+**Pour c-jean :**
+1. **Customers** → cliquer sur `c-jean`
+2. Onglet **Members** → bouton **+**
+3. **Email** : `jean@example.com` (remplacer par le vrai email) | **Authority** : Customer User
+4. **Add** → sur la ligne du user → icône clé → **Reset password** → définir le mot de passe
+
+**Pour c-acme :**
+
+Répéter dans **Customers → c-acme** avec `admin@acme.com`.
+
+---
+
+### e) Mettre à jour bridge/config/devices.yaml
+
+Copier `bridge/config/devices.yaml.example` en `bridge/config/devices.yaml` et
+remplacer les `REMPLACER_PAR_TOKEN_REEL` par les tokens copiés à l'étape b).
+
+Voir la procédure complète pas à pas : [`scripts/setup-customers.md`](../scripts/setup-customers.md).

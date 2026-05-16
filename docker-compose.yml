@@ -100,14 +100,16 @@ services:
       - serre-net
 
   # ── Simulateurs ESP32 (profil "sim") ─────────────────────────────────────────
-  # Pour ajouter un 4e simulateur : copier un bloc, changer nom + SITE/SERRE/ZONE.
+  # Convention de nommage : simulator-<customer>-<zone>
+  # Pour ajouter un 4e simulateur : copier un bloc, ajuster CUSTOMER/SITE/SERRE/ZONE.
 
-  simulator-zone1:
+  simulator-c-jean-zone1:
     build: ./simulator
-    container_name: serre-simulator-zone1
+    container_name: serre-sim-c-jean-zone1
     environment:
       MQTT_BROKER: mosquitto
       MQTT_PORT: "1883"
+      CUSTOMER: c-jean
       SITE: lyon
       SERRE: serre1
       ZONE: zone1
@@ -120,12 +122,13 @@ services:
     networks:
       - serre-net
 
-  simulator-zone2:
+  simulator-c-jean-zone2:
     build: ./simulator
-    container_name: serre-simulator-zone2
+    container_name: serre-sim-c-jean-zone2
     environment:
       MQTT_BROKER: mosquitto
       MQTT_PORT: "1883"
+      CUSTOMER: c-jean
       SITE: lyon
       SERRE: serre1
       ZONE: zone-tomates
@@ -138,12 +141,13 @@ services:
     networks:
       - serre-net
 
-  simulator-marseille:
+  simulator-c-acme-zone1:
     build: ./simulator
-    container_name: serre-simulator-marseille
+    container_name: serre-sim-c-acme-zone1
     environment:
       MQTT_BROKER: mosquitto
       MQTT_PORT: "1883"
+      CUSTOMER: c-acme
       SITE: marseille
       SERRE: tunnel-nord
       ZONE: zone1

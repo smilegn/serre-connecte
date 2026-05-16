@@ -19,15 +19,19 @@ load_dotenv()
 # ── Configuration ──────────────────────────────────────────────────────────────
 BROKER   = os.getenv("MQTT_BROKER", "localhost")
 PORT     = int(os.getenv("MQTT_PORT", "1883"))
+CUSTOMER = os.getenv("CUSTOMER", "")  # identifiant du client final, ex : c-jean
 SITE     = os.getenv("SITE", "")
 SERRE    = os.getenv("SERRE", "")
 ZONE     = os.getenv("ZONE", "")
 INTERVAL = float(os.getenv("INTERVAL_SECONDS", "5"))
 
-if not all([SITE, SERRE, ZONE]):
-    raise SystemExit("Erreur : SITE, SERRE et ZONE doivent être définis dans .env")
+if not all([CUSTOMER, SITE, SERRE, ZONE]):
+    raise SystemExit(
+        "Erreur : CUSTOMER, SITE, SERRE et ZONE doivent être définis dans .env\n"
+        "Convention CUSTOMER : préfixe 'c-' + identifiant court (ex: c-jean, c-acme)"
+    )
 
-BASE = f"serres/{SITE}/{SERRE}/{ZONE}"
+BASE = f"serres/{CUSTOMER}/{SITE}/{SERRE}/{ZONE}"
 
 # ── Topics construits dynamiquement depuis les variables d'environnement ───────
 T_AIR_TEMP   = f"{BASE}/air/temperature"
@@ -141,17 +145,17 @@ def connect_with_retry(client: mqtt.Client, max_wait: int = 30) -> None:
             actual_wait = min(wait, remaining)
             log.warning("Connexion échouée — retry dans %ds (%s)", int(actual_wait), exc)
             time.sleep(actual_wait)
-            wait = min(wait * 2, 10)  # doublement jusqu'à 10 s max entre deux essais
+            wait = min(wait * 2, 10)
 
 
 # ── Callbacks MQTT ─────────────────────────────────────────────────────────────
 def on_connect(client: mqtt.Client, userdata: None, flags: dict, rc: int) -> None:
     """Souscrit aux topics de commande dès la connexion établie."""
     if rc == 0:
-        log.info("Connecté à %s:%d | base : %s", BROKER, PORT, BASE)
+        log.info("Connecté à %s:%d | customer=%s | base : %s", BROKER, PORT, CUSTOMER, BASE)
         client.subscribe(T_CMD_POMPE)
         client.subscribe(T_CMD_VENT)
-        log.info("Écoute : %s | %s", T_CMD_POMPE, T_CMD_VENT)
+        log.info("Écoute cmd : %s | %s", T_CMD_POMPE, T_CMD_VENT)
     else:
         log.error("Échec connexion MQTT (code %d)", rc)
 
@@ -206,14 +210,14 @@ def publish_telemetry(client: mqtt.Client) -> None:
         client.publish(topic, value)
 
     log.info(
-        "→ T=%.1f°C | Hum_air=%.1f%% | Hum_sol=%.1f%% | Lux=%d | CO2=%d ppm | Pompe=%s | Vent=%d%%",
-        temp, air_hum, sol_hum, lux, co2, pump, state.ventilation_speed,
+        "→ [%s] T=%.1f°C | Hum_air=%.1f%% | Hum_sol=%.1f%% | Lux=%d | CO2=%d ppm | Pompe=%s | Vent=%d%%",
+        CUSTOMER, temp, air_hum, sol_hum, lux, co2, pump, state.ventilation_speed,
     )
 
 
 # ── Point d'entrée ─────────────────────────────────────────────────────────────
 def main() -> None:
-    client = mqtt.Client(client_id=f"sim-{SITE}-{SERRE}-{ZONE}")
+    client = mqtt.Client(client_id=f"sim-{CUSTOMER}-{SITE}-{SERRE}-{ZONE}")
 
     # Last Will Testament : publié par Mosquitto si la connexion est perdue brutalement
     client.will_set(T_STATUS, payload="offline", qos=1, retain=True)
@@ -231,13 +235,16 @@ def main() -> None:
     signal.signal(signal.SIGINT, _shutdown)
     signal.signal(signal.SIGTERM, _shutdown)
 
+    log.info(
+        "Démarrage — customer=%s  site=%s  serre=%s  zone=%s  intervalle=%.0fs",
+        CUSTOMER, SITE, SERRE, ZONE, INTERVAL,
+    )
     log.info("Connexion à %s:%d...", BROKER, PORT)
     connect_with_retry(client)
     client.loop_start()
 
     time.sleep(1.0)  # laisser on_connect s'exécuter avant la première publication
     client.publish(T_STATUS, "online", retain=True)
-    log.info("Simulateur démarré — intervalle %.0f s", INTERVAL)
 
     while True:
         publish_telemetry(client)

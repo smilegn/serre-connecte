@@ -51,21 +51,41 @@ Capteurs ──► Mosquitto ──► Bridge ──► ThingsBoard  (visualisat
 - Pompe d'irrigation + relais
 - Ventilateur + relais
 
-## Convention de Topics MQTT (multi-sites/serres/zones)
+## Architecture multi-customer (SaaS)
 
-Structure : `serres/<site>/<serre>/<zone>/<categorie>/<mesure>`
+Chaque agriculteur (customer) est isolé : il ne voit que ses propres serres
+dans l'app mobile ThingsBoard. Le Tenant Admin supervise l'ensemble.
 
 ```
-serres/lyon/serre1/zone-tomates/air/temperature   # float, °C
-serres/lyon/serre1/zone-tomates/air/humidite       # float, %RH
-serres/lyon/serre1/zone-tomates/sol/humidite       # float, %
-serres/lyon/serre1/zone-tomates/lumiere/lux        # int, lux
-serres/lyon/serre1/zone-tomates/co2                # int, ppm
-serres/lyon/serre1/zone-tomates/status             # "online"/"offline" (retained, LWT)
-serres/lyon/serre1/zone-tomates/etat/pompe         # "ON"/"OFF"
-serres/lyon/serre1/zone-tomates/etat/ventilation   # int, % PWM
-serres/lyon/serre1/zone-tomates/cmd/pompe          # commande : "ON"/"OFF"
-serres/lyon/serre1/zone-tomates/cmd/ventilation    # commande : int 0-100
+Customer (c-jean)                Customer (c-acme)
+└── Site (lyon)                  └── Site (marseille)
+    └── Serre (serre1)               └── Serre (tunnel-nord)
+        ├── Zone (zone1)                 └── Zone (zone1)
+        └── Zone (zone-tomates)
+```
+
+> **App mobile** : ThingsBoard IoT Dashboard (Android / iOS).
+> Se connecter avec les credentials du customer — seules ses serres apparaissent.
+
+> **Node-RED** : les flows créés à l'étape 5 utilisent l'ancienne convention de topics
+> (sans customer). Les mettre à jour manuellement dans l'UI Node-RED (http://localhost:1880)
+> après la migration. Voir `scripts/setup-customers.md` → Étape 8 pour la table de correspondance.
+
+## Convention de Topics MQTT — multi-customer
+
+Structure : `serres/<customer>/<site>/<serre>/<zone>/<categorie>/<mesure>`
+
+```
+serres/c-jean/lyon/serre1/zone1/air/temperature   # float, °C
+serres/c-jean/lyon/serre1/zone1/air/humidite       # float, %RH
+serres/c-jean/lyon/serre1/zone1/sol/humidite       # float, %
+serres/c-jean/lyon/serre1/zone1/lumiere/lux        # int, lux
+serres/c-jean/lyon/serre1/zone1/co2                # int, ppm
+serres/c-jean/lyon/serre1/zone1/status             # "online"/"offline" (retained, LWT)
+serres/c-jean/lyon/serre1/zone1/etat/pompe         # "ON"/"OFF"
+serres/c-jean/lyon/serre1/zone1/etat/ventilation   # int, % PWM
+serres/c-jean/lyon/serre1/zone1/cmd/pompe          # commande : "ON"/"OFF"
+serres/c-jean/lyon/serre1/zone1/cmd/ventilation    # commande : int 0-100
 ```
 
 Documentation complète : [docs/mqtt-topics.md](docs/mqtt-topics.md)
@@ -134,5 +154,6 @@ Pour le mode Python local ou ajouter une 4e zone, voir [simulator/README.md](sim
 - [x] **Étape 3** — ThingsBoard CE déployé
 - [x] **Étape 4** — Bridge MQTT Mosquitto → ThingsBoard
 - [x] **Étape 5** — Node-RED (logique de contrôle)
-- [ ] **Étape 6** — InfluxDB + Grafana
-- [ ] **Étape 7** — Firmware ESP32 réel
+- [ ] **Étape 6** — Architecture multi-customer (SaaS)
+- [ ] **Étape 7** — InfluxDB + Grafana
+- [ ] **Étape 8** — Firmware ESP32 réel
