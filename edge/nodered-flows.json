@@ -1,0 +1,6 @@
+# Ce fichier est le flows.json de référence à déployer sur chaque RPi Edge.
+# Copier dans le volume Node-RED : edge/nodered/data/flows.json
+#
+# Le flows.json actuel de développement est dans dev/docker/nodered/data/flows.json
+# Une fois les flows validés en dev, remplacer ce fichier par la version stable.
+[]

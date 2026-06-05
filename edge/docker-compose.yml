@@ -1,0 +1,58 @@
+# Stack Edge RPi — à déployer sur chaque Raspberry Pi
+# Usage : cp .env.example .env && nano .env && docker compose up -d
+
+services:
+
+  # ── Broker MQTT local ─────────────────────────────────────────────────────────
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: edge-mosquitto
+    ports:
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config:ro
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+    restart: unless-stopped
+    networks:
+      - edge-net
+
+  # ── Node-RED — logique de contrôle ────────────────────────────────────────────
+  nodered:
+    image: nodered/node-red:latest
+    container_name: edge-nodered
+    ports:
+      - "1880:1880"
+    volumes:
+      - ./nodered/data:/data
+    environment:
+      TZ: Europe/Paris
+    depends_on:
+      - mosquitto
+    restart: unless-stopped
+    networks:
+      - edge-net
+
+  # ── InfluxDB local — tampon 7 jours ──────────────────────────────────────────
+  influxdb:
+    image: influxdb:2.7
+    container_name: edge-influxdb
+    ports:
+      - "8086:8086"
+    volumes:
+      - ./influxdb/data:/var/lib/influxdb2
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_LOCAL_PASS:-edge-local-pass}
+      DOCKER_INFLUXDB_INIT_ORG: edge
+      DOCKER_INFLUXDB_INIT_BUCKET: buffer
+      DOCKER_INFLUXDB_INIT_RETENTION: 168h
+    restart: unless-stopped
+    networks:
+      - edge-net
+
+networks:
+  edge-net:
+    name: edge-network
+    driver: bridge

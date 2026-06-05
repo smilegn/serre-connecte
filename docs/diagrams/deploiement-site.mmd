@@ -1,0 +1,32 @@
+sequenceDiagram
+    actor Admin
+    participant RPi as Raspberry Pi Edge
+    participant Central as VPS Central
+    participant ESP as ESP32(s)
+
+    Admin->>Central: Créer credentials bridge\n(openssl rand -hex 32)
+    Admin->>Central: mosquitto_passwd -b passwd bridge-c-jean-lyon pwd
+    Admin->>Central: kill -HUP mosquitto (reload sans downtime)
+
+    Admin->>RPi: Flash Raspberry Pi OS Lite
+    Admin->>RPi: git clone serre-edge-stack
+    Admin->>RPi: Configurer .env\n(CUSTOMER, SITE, CENTRAL_MQTT_HOST, BRIDGE_PASSWORD)
+    Admin->>RPi: docker compose up -d
+
+    RPi->>Central: Bridge MQTT connect TLS :8883
+    Central-->>RPi: Connexion établie
+
+    loop Pour chaque zone du site
+        Admin->>ESP: espflash + NVS partition\n(customer/site/serre/zone + WiFi)
+        ESP->>RPi: MQTT connect + PUBLISH telemetry
+        RPi->>Central: Forward via bridge
+    end
+
+    Admin->>Central: Vérifier ThingsBoard → Latest telemetry ✓
+
+    Admin->>RPi: Simuler coupure internet\n(iptables DROP :8883)
+    ESP->>RPi: Continue PUBLISH (local ✓)
+    RPi->>RPi: Node-RED contrôle irrigation ✓
+    Admin->>RPi: Rétablir connexion
+    RPi->>Central: Replay messages bufferisés ✓
+    Admin->>Central: Vérifier cohérence données ✓

@@ -1,0 +1,28 @@
+sequenceDiagram
+    participant ESP as ESP32
+    participant MQE as Mosquitto Edge
+    participant NR as Node-RED local
+    participant BR as Bridge MQTT
+    participant MQC as Mosquitto Central
+    participant TB as ThingsBoard
+    participant IF as InfluxDB
+
+    ESP->>MQE: PUBLISH sol/humidite = 38.5
+    MQE->>NR: forward (subscribe serres/c-jean/#)
+    MQE->>BR: forward (subscribe serres/c-jean/#)
+
+    Note over NR: seuil < 40% → déclenche arrosage
+    NR->>MQE: PUBLISH cmd/pompe = ON
+    MQE->>ESP: forward (subscribe cmd/#)
+
+    BR->>MQC: PUBLISH sol/humidite = 38.5
+    MQC->>TB: intégration device telemetry
+    MQC->>IF: collector → InfluxDB
+
+    Note over MQE,MQC: Coupure internet
+    ESP->>MQE: Continue PUBLISH (local actif)
+    NR->>MQE: Continue logique locale
+    BR->>BR: Bufferise (max 1000 messages)
+
+    Note over MQE,MQC: Reconnexion internet
+    BR->>MQC: Replay messages bufferisés

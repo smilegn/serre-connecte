@@ -1,0 +1,45 @@
+graph TB
+    subgraph Central["☁️ Niveau Central — VPS Cloud"]
+        MC["Mosquitto central\n:8883 TLS"]
+        BridgeTB["Bridge TB\nPython"]
+        Col["Collector\nPython"]
+        TB["ThingsBoard CE\n:9090"]
+        IFC["InfluxDB central\n:8086"]
+        GF["Grafana\n:3000"]
+        MC --> BridgeTB --> TB
+        MC --> Col --> IFC --> GF
+    end
+
+    subgraph EdgeLyon["🌿 Edge — Site Lyon · c-jean"]
+        ML["Mosquitto local\n:1883"]
+        NRL["Node-RED\n:1880"]
+        IFLL["InfluxDB local\n:8086"]
+        BL["Bridge MQTT\n→ Central"]
+        ML --- NRL
+        ML --- IFLL
+        ML --- BL
+    end
+
+    subgraph EdgeMars["🌿 Edge — Site Marseille · c-acme"]
+        MM["Mosquitto local\n:1883"]
+        NRM["Node-RED\n:1880"]
+        IFLM["InfluxDB local\n:8086"]
+        BM["Bridge MQTT\n→ Central"]
+        MM --- NRM
+        MM --- IFLM
+        MM --- BM
+    end
+
+    ESP1["ESP32\nzone1\nc-jean/lyon"]
+    ESP2["ESP32\nzone-tomates\nc-jean/lyon"]
+    ESP3["ESP32\nzone1\nc-acme/marseille"]
+
+    ESP1 -->|"MQTT plain\nWiFi"| ML
+    ESP2 -->|"MQTT plain\nWiFi"| ML
+    ESP3 -->|"MQTT plain\nWiFi"| MM
+
+    BL -->|"MQTT TLS\n:8883"| MC
+    BM -->|"MQTT TLS\n:8883"| MC
+
+    NRL -->|"cmd/*"| ML
+    NRM -->|"cmd/*"| MM

@@ -1,0 +1,48 @@
+graph TB
+    subgraph Cloud["☁️ Cloud VPS — unique, mutualisé (N clients)"]
+        MC["Mosquitto\n:8883 TLS\nACL par customer"]
+        BridgeTB["bridge-tb\n[Python]"]
+        Col["collector\n[Python]"]
+        TB["ThingsBoard\n[produit]\nisolation customer native"]
+        IFC["InfluxDB\n[produit]"]
+        GF["Grafana\n[produit]"]
+        MLi["ml-inference\nPython + onnxruntime\n[Phase 4]"]
+        MLt["ml-training\nPython / Jupyter\n[Phase 4]"]
+
+        MC --> BridgeTB --> TB
+        MC --> Col --> IFC --> GF
+        MLt -- "export .onnx / .pkl" --> MLi
+        MLi -- "predictions/*" --> MC
+    end
+
+    subgraph EdgeA["🌿 Edge RPi — site A (c-jean/lyon)"]
+        MQLA["Mosquitto :1883"]
+        NRA["Node-RED"]
+        IFLA["InfluxDB local\n(tampon 7j)"]
+        MQLA --> NRA
+        MQLA --- IFLA
+    end
+
+    subgraph EdgeB["🌿 Edge RPi — site B (c-marie/paris)"]
+        MQLB["Mosquitto :1883"]
+        NRB["Node-RED"]
+        IFLB["InfluxDB local\n(tampon 7j)"]
+        MQLB --> NRB
+        MQLB --- IFLB
+    end
+
+    subgraph SensorA["📡 ESP32 — zones site A"]
+        ESPA["ESPHome\ncustomer · site · serre · zone"]
+    end
+
+    subgraph SensorB["📡 ESP32 — zones site B"]
+        ESPB["ESPHome\ncustomer · site · serre · zone"]
+    end
+
+    ESPA -->|"MQTT plain WiFi"| MQLA
+    NRA -->|"cmd/*"| MQLA
+    MQLA -->|"bridge MQTT TLS\nuser: bridge-c-jean-lyon"| MC
+
+    ESPB -->|"MQTT plain WiFi"| MQLB
+    NRB -->|"cmd/*"| MQLB
+    MQLB -->|"bridge MQTT TLS\nuser: bridge-c-marie-paris"| MC

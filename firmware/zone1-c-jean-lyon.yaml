@@ -1,0 +1,125 @@
+substitutions:
+  customer: c-jean
+  site: lyon
+  serre: serre1
+  zone: zone1
+  device_name: zone1-c-jean-lyon
+  friendly_name: "Zone 1 Lyon (Jean)"
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+esp32:
+  board: esp32dev
+  framework:
+    type: arduino
+
+# WiFi, logger, api, ota et métriques système
+packages:
+  base: !include common/base.yaml
+
+# ── MQTT ──────────────────────────────────────────────────────────────────────
+mqtt:
+  broker: !secret mqtt_broker_ip
+  port: 1883
+  # LWT : marque l'ESP32 offline en cas de coupure réseau ou crash.
+  # Le broker conserve le message "offline" et le délivre à tout souscripteur.
+  birth_message:
+    topic: "serres/${customer}/${site}/${serre}/${zone}/status"
+    payload: online
+    retain: true
+  will_message:
+    topic: "serres/${customer}/${site}/${serre}/${zone}/status"
+    payload: offline
+    retain: true
+
+# ── Bus I2C — BH1750 ──────────────────────────────────────────────────────────
+i2c:
+  sda: GPIO21
+  scl: GPIO22
+  scan: true
+
+# ── Capteurs ──────────────────────────────────────────────────────────────────
+sensor:
+
+  # Température + humidité air — DHT22 GPIO4
+  - platform: dht
+    pin: GPIO4
+    model: DHT22
+    temperature:
+      name: "Température air"
+      state_topic: "serres/${customer}/${site}/${serre}/${zone}/air/temperature"
+      unit_of_measurement: "°C"
+      accuracy_decimals: 1
+    humidity:
+      name: "Humidité air"
+      state_topic: "serres/${customer}/${site}/${serre}/${zone}/air/humidite"
+      unit_of_measurement: "%"
+      accuracy_decimals: 1
+    update_interval: 5s
+
+  # Luminosité — BH1750 I2C (SDA=21, SCL=22)
+  - platform: bh1750
+    name: "Luminosité"
+    state_topic: "serres/${customer}/${site}/${serre}/${zone}/lumiere/lux"
+    unit_of_measurement: lx
+    accuracy_decimals: 0
+    update_interval: 5s
+
+  # Humidité sol — capteur capacitif GPIO34 (ADC)
+  - platform: adc
+    pin: GPIO34
+    name: "Humidité sol"
+    state_topic: "serres/${customer}/${site}/${serre}/${zone}/sol/humidite"
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    update_interval: 30s
+    attenuation: 11db  # lecture 0–3.3V sur GPIO34
+    filters:
+      # Calibration DFRobot Gravity Capacitive v2 (à ajuster sur le terrain)
+      # Air sec → tension haute ≈ 3.0V = 0% | Immergé → tension basse ≈ 1.2V = 100%
+      - calibrate_linear:
+          - 3.0 -> 0.0
+          - 1.2 -> 100.0
+      - clamp:
+          min_value: 0.0
+          max_value: 100.0
+
+# ── Actuateurs ────────────────────────────────────────────────────────────────
+output:
+  # Sortie PWM pour ventilation à vitesse variable
+  - platform: ledc
+    pin: GPIO18
+    id: ventilation_pwm
+    frequency: 1000 Hz
+
+switch:
+  # Relais pompe d'irrigation
+  - platform: gpio
+    name: "Pompe"
+    pin: GPIO5
+    id: pompe
+    state_topic: "serres/${customer}/${site}/${serre}/${zone}/etat/pompe"
+    command_topic: "serres/${customer}/${site}/${serre}/${zone}/cmd/pompe"
+    payload_on: "ON"
+    payload_off: "OFF"
+    # Sécurité : pompe toujours éteinte au redémarrage — évite une irrigation intempestive
+    restore_mode: ALWAYS_OFF
+
+number:
+  # Commande ventilation 0–100 % (publie sur etat/, souscrit sur cmd/)
+  - platform: template
+    name: "Ventilation"
+    id: ventilation_speed
+    optimistic: true
+    min_value: 0
+    max_value: 100
+    step: 1
+    state_topic: "serres/${customer}/${site}/${serre}/${zone}/etat/ventilation"
+    command_topic: "serres/${customer}/${site}/${serre}/${zone}/cmd/ventilation"
+    on_value:
+      then:
+        - output.set_level:
+            id: ventilation_pwm
+            level: !lambda "return x / 100.0;"

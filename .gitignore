@@ -9,20 +9,35 @@ env/
 dist/
 build/
 
-# Docker volumes (données persistantes locales)
-docker/mosquitto/data/
-docker/mosquitto/log/
-docker/influxdb/data/
-docker/grafana/data/
-docker/thingsboard/data/
-docker/thingsboard/logs/
-docker/nodered/data/
+# Docker volumes (données persistantes locales — dev)
+dev/docker/mosquitto/data/
+dev/docker/mosquitto/log/
+dev/docker/influxdb/data/
+dev/docker/influxdb/config/
+dev/docker/grafana/data/
+dev/docker/thingsboard/data/
+dev/docker/thingsboard/logs/
+dev/docker/nodered/data/
+
+# Docker volumes (edge et cloud — prod)
+edge/mosquitto/data/
+edge/mosquitto/log/
+edge/influxdb/data/
+edge/nodered/data/
+cloud/mosquitto/data/
+cloud/mosquitto/log/
+cloud/influxdb/data/
+cloud/influxdb/config/
+cloud/grafana/data/
+cloud/thingsboard/data/
+cloud/thingsboard/logs/
 
 # Secrets & config locaux
 .env
 .env.local
 secrets/
 bridge/config/devices.yaml
+firmware/secrets.yaml
 
 # Éditeurs
 .vscode/

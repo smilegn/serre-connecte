@@ -1,0 +1,64 @@
+Objet : Bienvenue sur votre Serre Connectée — Vos accès {{customer_name}}
+
+---
+
+Bonjour,
+
+Votre serre connectée est maintenant opérationnelle sur le site de {{site}}.
+
+## Vos accès
+
+**Application mobile (ThingsBoard IoT)**
+- Téléchargez l'app : [ThingsBoard IoT sur Google Play / App Store]
+- Serveur : https://{{platform_domain}}
+- Email : {{customer_email}}
+- Mot de passe temporaire : {{temp_password}}
+
+> Changez votre mot de passe à la première connexion.
+
+## Ce que vous pouvez faire dans l'application
+
+- **Visualiser** les données en temps réel : température, humidité de l'air
+  et du sol, luminosité, CO₂ de toutes vos zones
+- **Recevoir des alertes** si une valeur dépasse les seuils configurés
+- **Consulter l'historique** sur 30 jours (par défaut)
+- **Piloter manuellement** la pompe et la ventilation si besoin
+
+## Votre configuration actuelle
+
+- **Site :** {{site}}
+- **Nombre de zones actives :** {{nb_zones}}
+- **Identifiant technique :** {{customer_id}}
+
+## Zones actives
+
+{{#each zones}}
+- **{{this.name}}** — capteurs : T° air, humidité air, humidité sol, luminosité
+{{/each}}
+
+## Fonctionnement automatique
+
+La logique d'arrosage et de ventilation est configurée avec ces seuils par défaut :
+- Irrigation déclenchée si humidité sol < 40 %
+- Irrigation arrêtée si humidité sol > 75 %
+- Ventilation activée si température > 28 °C
+
+Ces seuils peuvent être ajustés sur demande.
+
+## Fonctionnement hors connexion
+
+Votre installation continue de fonctionner sans internet :
+le boîtier Edge (Raspberry Pi) sur site gère l'automatisation localement.
+Les données sont synchronisées dès que la connexion est rétablie.
+
+## Support
+
+En cas de problème ou de question :
+- Email : {{support_email}}
+- Temps de réponse habituel : 24h ouvrées
+
+---
+
+Bien cordialement,
+{{sender_name}}
+Serre Connectée — Support technique

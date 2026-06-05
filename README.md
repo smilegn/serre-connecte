@@ -1,159 +1,156 @@
-# Serre Connectée — Projet AIoT
+# 🌱 Serre Connectée AIoT — SaaS multi-tenant
 
-Système de serre connectée local-first : acquisition de données environnementales,
-pilotage automatique de l'irrigation et de la ventilation, dashboards en temps réel.
+> Plateforme IoT complète pour superviser et automatiser des serres agricoles.
+> Architecture distribuée Cloud + Edge + ESP32, multi-tenant, local-first.
 
-Conçu pour supporter **plusieurs sites géographiques**, chacun contenant **plusieurs serres**,
-chaque serre divisée en **plusieurs zones** avec ses propres capteurs et actionneurs.
+![Python](https://img.shields.io/badge/Python-3.11-3776AB?logo=python&logoColor=white)
+![ESPHome](https://img.shields.io/badge/ESPHome-YAML_firmware-41BDF5?logo=esphome)
+![Docker](https://img.shields.io/badge/Docker_Compose-orchestration-2496ED?logo=docker&logoColor=white)
+![MQTT](https://img.shields.io/badge/MQTT-Mosquitto_2.0-660066)
+![Status](https://img.shields.io/badge/Status-MVP_en_cours-yellow)
 
-## Architecture
+---
 
-```
-ESP32 (terrain)          PC local (Docker)
-────────────────         ──────────────────────────────────────────────────────
-SHT31 (T°/humidité) ─┐                         ┌──► Bridge ──► ThingsBoard (9090)
-Capteur sol         ──┼──MQTT──► Mosquitto ─────┤
-BH1750 (luminosité) ─┘              ▲           └──► InfluxDB ──► Grafana (3000)
-                                    │
-Pompe / Ventilateur ◄───cmd/*───────┴─────────────── Node-RED (1880)
-                                                      (seuils, délais, règles)
+## ✨ Aperçu
 
-[Pendant le dev] Simulateur Python ──► remplace l'ESP32
-```
+Cette plateforme permet à des agriculteurs de piloter leurs serres à distance :
+mesure de température, humidité, luminosité et CO₂ ; déclenchement automatique
+de l'irrigation et de la ventilation selon des seuils configurables ; dashboards
+temps réel et alertes via app mobile. Actuellement : **3 zones simulées sur 2
+sites clients** (c-jean / Lyon et c-acme / Marseille), entièrement fonctionnelles
+en local avec Docker Compose.
 
-**Flux de données**
+---
 
-```
-Capteurs ──► Mosquitto ──► Bridge ──► ThingsBoard  (visualisation, alertes)
-                 │
-             Node-RED  (décision : seuils, cooldowns, règles)
-                 │
-             Mosquitto ──► Actionneurs  (pompe ON/OFF, ventilation 0-100%)
-```
-
-## Stack technique
-
-| Service | Rôle | Port |
-|---|---|---|
-| **Mosquitto 2.0** | Broker MQTT | 1883 |
-| **ThingsBoard CE** | Plateforme IoT (règles, alertes, device management) | 9090 (UI), 1884 (MQTT) |
-| **Node-RED** | Logique de contrôle automatisé | 1880 |
-| **InfluxDB** | Base de données séries temporelles | 8086 |
-| **Grafana** | Dashboards & visualisation | 3000 |
-| **Simulateur Python** | Remplace l'ESP32 pendant le développement | — |
-
-## Matériel cible (ESP32)
-
-- **ESP32-WROOM-32** — microcontrôleur WiFi/BT
-- **SHT31** — température & humidité de l'air (I²C)
-- **Capteur sol capacitif** — humidité du sol (ADC)
-- **BH1750** — luminosité (I²C)
-- Pompe d'irrigation + relais
-- Ventilateur + relais
-
-## Architecture multi-customer (SaaS)
-
-Chaque agriculteur (customer) est isolé : il ne voit que ses propres serres
-dans l'app mobile ThingsBoard. Le Tenant Admin supervise l'ensemble.
+## 🏗️ Architecture
 
 ```
-Customer (c-jean)                Customer (c-acme)
-└── Site (lyon)                  └── Site (marseille)
-    └── Serre (serre1)               └── Serre (tunnel-nord)
-        ├── Zone (zone1)                 └── Zone (zone1)
-        └── Zone (zone-tomates)
+┌─────────────────────────────────────────────────────┐
+│  CLOUD  (VPS — mutualisé pour tous les clients)     │
+│  Mosquitto :8883 TLS                                │
+│    ├─► bridge (Python) ──► ThingsBoard  :9090       │
+│    └─► collector (Python) ─► InfluxDB ──► Grafana   │
+└──────────────────────┬──────────────────────────────┘
+                       │ MQTT TLS
+┌──────────────────────┴──────────────────────────────┐
+│  EDGE  (Raspberry Pi — 1 par site client)           │
+│  Mosquitto :1883 · Node-RED · InfluxDB local        │
+│  → Fonctionne en autonomie complète hors connexion  │
+└──────────────────────┬──────────────────────────────┘
+                       │ MQTT WiFi
+┌──────────────────────┴──────────────────────────────┐
+│  CAPTEURS  (ESP32 — 1 par zone de culture)          │
+│  ESPHome YAML : T° · humidité · luminosité · CO₂   │
+│  Actionneurs : pompe irrigation · ventilation       │
+└─────────────────────────────────────────────────────┘
 ```
 
-> **App mobile** : ThingsBoard IoT Dashboard (Android / iOS).
-> Se connecter avec les credentials du customer — seules ses serres apparaissent.
+**Principes clés :**
+- **Local-first** : l'Edge continue de piloter la serre sans internet
+- **Multi-tenant cloud, single-tenant edge** : un VPS pour N clients, un RPi par site
+- **Convention MQTT** : `serres/<customer>/<site>/<serre>/<zone>/<categorie>/<mesure>`
 
-> **Node-RED** : les flows créés à l'étape 5 utilisent l'ancienne convention de topics
-> (sans customer). Les mettre à jour manuellement dans l'UI Node-RED (http://localhost:1880)
-> après la migration. Voir `scripts/setup-customers.md` → Étape 8 pour la table de correspondance.
+---
 
-## Convention de Topics MQTT — multi-customer
+## 🛠️ Stack technique
 
-Structure : `serres/<customer>/<site>/<serre>/<zone>/<categorie>/<mesure>`
+| Couche | Technologie | Rôle |
+|--------|-------------|------|
+| Firmware | ESPHome (YAML → C++) | Capteurs ESP32, OTA, reconnexion automatique |
+| Broker MQTT | Mosquitto 2.0 | Point central de messagerie |
+| IoT Platform | ThingsBoard CE | App mobile clients, alertes, device management |
+| Time-series DB | InfluxDB 2.7 | Historique long terme, analytics |
+| Dashboards | Grafana | Vue admin cross-tenant |
+| Logique Edge | Node-RED | Règles irrigation / ventilation sur le RPi |
+| Services | Python 3.11 | Bridge, collector, simulateur |
+| Orchestration | Docker Compose | Profils par usage (dev, prod, firmware) |
 
-```
-serres/c-jean/lyon/serre1/zone1/air/temperature   # float, °C
-serres/c-jean/lyon/serre1/zone1/air/humidite       # float, %RH
-serres/c-jean/lyon/serre1/zone1/sol/humidite       # float, %
-serres/c-jean/lyon/serre1/zone1/lumiere/lux        # int, lux
-serres/c-jean/lyon/serre1/zone1/co2                # int, ppm
-serres/c-jean/lyon/serre1/zone1/status             # "online"/"offline" (retained, LWT)
-serres/c-jean/lyon/serre1/zone1/etat/pompe         # "ON"/"OFF"
-serres/c-jean/lyon/serre1/zone1/etat/ventilation   # int, % PWM
-serres/c-jean/lyon/serre1/zone1/cmd/pompe          # commande : "ON"/"OFF"
-serres/c-jean/lyon/serre1/zone1/cmd/ventilation    # commande : int 0-100
-```
+---
 
-Documentation complète : [docs/mqtt-topics.md](docs/mqtt-topics.md)
-
-## Structure du dépôt
-
-```
-serre-connectee/
-├── docker/
-│   ├── mosquitto/          # Config Mosquitto (mosquitto.conf)
-│   └── thingsboard/        # Volumes TB (data/, logs/) — exclus de git
-├── bridge/                 # Bridge Mosquitto → ThingsBoard (Python)
-│   ├── bridge.py
-│   ├── config/
-│   │   ├── devices.yaml.example  # Template (versionné)
-│   │   └── devices.yaml          # Tokens réels (gitignore — à créer)
-├── simulator/              # Simulateur ESP32 (Python)
-│   ├── simulator.py
-│   ├── requirements.txt
-│   ├── .env.example
-│   └── README.md
-├── esp32/                  # Firmware MicroPython / Arduino (à venir)
-├── node-red/               # Flows Node-RED exportés (à venir)
-├── docs/
-│   └── mqtt-topics.md      # Convention de topics MQTT
-├── scripts/                # Scripts utilitaires
-└── docker-compose.yml
-```
-
-## Démarrage rapide
+## 🚀 Quick start
 
 ```bash
-# Mosquitto seul
-docker compose up -d
+git clone <repo>
+cd serre-connecte/dev
 
-# Mosquitto + ThingsBoard
-docker compose --profile tb up -d
+# Stack complète avec simulateurs (pas de matériel requis)
+docker compose --profile sim --profile tb --profile analytics up -d
 
-# Tout le stack : Mosquitto + ThingsBoard + 3 simulateurs
-docker compose --profile sim --profile tb up -d
-
-# Suivre les logs en temps réel
-docker compose --profile sim --profile tb logs -f
-
-# Observer les messages MQTT (dans un autre terminal)
-.\scripts\test-mqtt.ps1          # Windows
-bash scripts/test-mqtt.sh        # Linux / macOS / WSL
+# Vérifier les données MQTT en direct
+docker exec serre-mosquitto mosquitto_sub -t "serres/#" -v
 ```
 
-> Les profils Docker Compose permettent de choisir ce qui démarre :
-> - Pas de profil → **Mosquitto seul**
-> - `--profile tb` → **+ ThingsBoard** (9090) + **Bridge** + **Node-RED** (1880)
-> - `--profile sim` → **+ les simulateurs ESP32**
-> - Les deux ensemble → **stack complet**
+| Interface | URL | Rôle |
+|-----------|-----|------|
+| ThingsBoard | http://localhost:9090 | App client (device management) |
+| Grafana | http://localhost:3000 | Dashboards admin |
+| Node-RED | http://localhost:1880 | Logique de contrôle |
+| ESPHome | http://localhost:6052 | Compilation firmware |
 
-Pour le mode Python local ou ajouter une 4e zone, voir [simulator/README.md](simulator/README.md).
+> Guide complet : [docs/dev-quickstart.md](docs/dev-quickstart.md)
 
-> **Avant de lancer le profil `tb`** : renseigner les tokens ThingsBoard dans
-> `bridge/config/devices.yaml` (copier depuis `bridge/config/devices.yaml.example`).
-> Sans tokens valides, le bridge démarre mais ne peut pas authentifier les devices.
+---
 
-## Déploiement par étapes
+## 📚 Documentation
 
-- [x] **Étape 1** — Structure projet + Mosquitto
-- [x] **Étape 2** — Simulateur Python ESP32
-- [x] **Étape 3** — ThingsBoard CE déployé
-- [x] **Étape 4** — Bridge MQTT Mosquitto → ThingsBoard
-- [x] **Étape 5** — Node-RED (logique de contrôle)
-- [ ] **Étape 6** — Architecture multi-customer (SaaS)
-- [ ] **Étape 7** — InfluxDB + Grafana
-- [ ] **Étape 8** — Firmware ESP32 réel
+- [Architecture cible](docs/architecture-cible.md) — schémas Cloud / Edge / Capteurs
+- [Architecture distribuée multi-sites](docs/architecture-distribuee.md) — déploiement production
+- [Convention MQTT](docs/mqtt-topics.md) — structure des topics, exemples, wildcards
+- [Decisions d'architecture (ADR)](docs/decisions/) — pourquoi ces choix technologiques
+- [InfluxDB + Grafana](docs/influxdb-grafana-setup.md) — setup analytics
+- [ESPHome + Wokwi](docs/esphome-wokwi-test.md) — test firmware sans matériel
+
+---
+
+## 🧠 Concepts mis en œuvre
+
+- **Multi-tenancy SaaS** — isolation stricte par customer (ACL MQTT + ThingsBoard Customers)
+- **Event-driven architecture** — MQTT pub/sub entre tous les composants
+- **Edge computing** — logique de contrôle critique déportée sur le Raspberry Pi
+- **Local-first resilience** — buffer offline 7 jours, rejeu automatique à la reconnexion
+- **Time-series analytics** — InfluxDB avec tags multi-dimensionnels + Flux queries
+- **Infrastructure as code** — stack complète reproductible en une commande Docker Compose
+- **Décisions documentées** — [8 ADR](docs/decisions/) expliquant les choix d'architecture
+
+---
+
+## 📈 Roadmap
+
+- [x] Stack infrastructure complète (Mosquitto, ThingsBoard, InfluxDB, Grafana, Node-RED)
+- [x] Architecture multi-tenant validée avec isolation customer
+- [x] Simulateurs ESP32 (3 zones, 2 customers)
+- [x] Bridge MQTT → ThingsBoard + Collector MQTT → InfluxDB
+- [x] Dashboards Grafana temps réel avec filtres customer/site
+- [x] Logique de contrôle automatique (irrigation, ventilation) via Node-RED
+- [x] Architecture distribuée documentée (Cloud + Edge + Capteurs)
+- [x] ESPHome : firmware YAML pour ESP32 réel + test Wokwi
+- [ ] Déploiement Edge sur Raspberry Pi (matériel à acquérir)
+- [ ] Firmware ESP32 physique (matériel à acquérir)
+- [ ] MCP Server pour interaction conversationnelle avec la plateforme
+- [ ] Module IA prédictive (Prophet — prédiction besoins en eau)
+
+---
+
+## 🛡️ Sécurité
+
+- TLS obligatoire sur le broker Cloud (port 8883)
+- ACL MQTT par customer — `serres/c-jean/#` inaccessible depuis `c-acme`
+- Credentials dans `.env` et `secrets.yaml`, jamais committés
+- VLAN dédié IoT recommandé en production
+- Pas d'IP publique sur les Raspberry Pi (accès via Tailscale ou WireGuard)
+
+---
+
+## 👤 Auteur
+
+**Lansana Condé** — Développeur Python & IA, passionné d'IoT et de systèmes distribués.
+
+Projet personnel / MVP — contributions et retours bienvenus.
+
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-Lansana_Condé-0077B5?logo=linkedin)](https://linkedin.com/in/lansana-conde)
+
+---
+
+## 📄 Licence
+
+MIT — voir [LICENSE](LICENSE) pour les détails.

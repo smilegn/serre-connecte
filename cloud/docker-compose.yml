@@ -1,0 +1,120 @@
+# Stack Cloud VPS — déploiement sur le serveur (Ubuntu)
+# Usage : cp .env.example .env && nano .env && docker compose up -d
+
+services:
+
+  # ── Broker MQTT cloud (TLS :8883) ─────────────────────────────────────────────
+  mosquitto:
+    image: eclipse-mosquitto:2.0
+    container_name: cloud-mosquitto
+    ports:
+      - "8883:8883"
+      - "1883:1883"
+    volumes:
+      - ./mosquitto/config:/mosquitto/config:ro
+      - ./mosquitto/data:/mosquitto/data
+      - ./mosquitto/log:/mosquitto/log
+    restart: unless-stopped
+    networks:
+      - cloud-net
+
+  # ── ThingsBoard CE ────────────────────────────────────────────────────────────
+  thingsboard:
+    image: thingsboard/tb-postgres:latest
+    container_name: cloud-thingsboard
+    ports:
+      - "9090:9090"
+      - "1884:1883"
+      - "5683:5683/udp"
+    volumes:
+      - ./thingsboard/data:/data
+      - ./thingsboard/logs:/var/log/thingsboard
+    environment:
+      TB_QUEUE_TYPE: in-memory
+      INSTALL_TB: "true"
+      LOAD_DEMO: "false"
+    restart: unless-stopped
+    networks:
+      - cloud-net
+
+  # ── Bridge Mosquitto → ThingsBoard ────────────────────────────────────────────
+  bridge:
+    build: ../bridge
+    container_name: cloud-bridge
+    environment:
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: "1883"
+      TB_BROKER: thingsboard
+      TB_PORT: "1883"
+    volumes:
+      - ../bridge/config:/app/config:ro
+    depends_on:
+      - mosquitto
+      - thingsboard
+    restart: unless-stopped
+    networks:
+      - cloud-net
+
+  # ── Collector MQTT → InfluxDB ─────────────────────────────────────────────────
+  collector:
+    build: ../collector
+    container_name: cloud-collector
+    environment:
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: "1883"
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_TOKEN: ${INFLUX_TOKEN}
+      INFLUX_ORG: serres
+      INFLUX_BUCKET: telemetry
+    depends_on:
+      - mosquitto
+      - influxdb
+    restart: unless-stopped
+    networks:
+      - cloud-net
+
+  # ── InfluxDB 2.x ──────────────────────────────────────────────────────────────
+  influxdb:
+    image: influxdb:2.7
+    container_name: cloud-influxdb
+    ports:
+      - "8086:8086"
+    volumes:
+      - ./influxdb/data:/var/lib/influxdb2
+      - ./influxdb/config:/etc/influxdb2
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: ${INFLUX_ADMIN_PASS}
+      DOCKER_INFLUXDB_INIT_ORG: serres
+      DOCKER_INFLUXDB_INIT_BUCKET: telemetry
+      DOCKER_INFLUXDB_INIT_RETENTION: "0"
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: ${INFLUX_TOKEN}
+    restart: unless-stopped
+    networks:
+      - cloud-net
+
+  # ── Grafana ───────────────────────────────────────────────────────────────────
+  grafana:
+    image: grafana/grafana:latest
+    container_name: cloud-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./grafana/data:/var/lib/grafana
+      - ./grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./grafana/dashboards:/var/lib/grafana/dashboards:ro
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASS}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+    depends_on:
+      - influxdb
+    restart: unless-stopped
+    networks:
+      - cloud-net
+
+networks:
+  cloud-net:
+    name: cloud-network
+    driver: bridge

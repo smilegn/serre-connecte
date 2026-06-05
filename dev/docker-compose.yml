@@ -52,7 +52,7 @@ services:
   # Relaie les mesures de serres/# vers l'API MQTT ThingsBoard.
   # Prérequis : renseigner bridge/config/devices.yaml avec les vrais tokens.
   bridge:
-    build: ./bridge
+    build: ../bridge
     container_name: serre-bridge
     environment:
       MQTT_BROKER: mosquitto
@@ -61,7 +61,7 @@ services:
       TB_PORT: "1883"
       BUFFER_FLUSH_INTERVAL: "1.0"
     volumes:
-      - ./bridge/config:/app/config:ro
+      - ../bridge/config:/app/config:ro
     depends_on:
       mosquitto:
         condition: service_healthy
@@ -99,12 +99,92 @@ services:
     networks:
       - serre-net
 
+  # ── InfluxDB 2.x (profil "analytics") ────────────────────────────────────────
+  # Base de données séries temporelles — reçoit les mesures via le collector.
+  # Premier démarrage : initialisation auto (org, bucket, admin token).
+  # UI : http://localhost:8086  (admin / Influx2026!)
+  influxdb:
+    image: influxdb:2.7
+    container_name: serre-influxdb
+    ports:
+      - "8086:8086"
+    volumes:
+      - ./docker/influxdb/data:/var/lib/influxdb2
+      - ./docker/influxdb/config:/etc/influxdb2
+    environment:
+      DOCKER_INFLUXDB_INIT_MODE: setup
+      DOCKER_INFLUXDB_INIT_USERNAME: admin
+      DOCKER_INFLUXDB_INIT_PASSWORD: Influx2026!
+      DOCKER_INFLUXDB_INIT_ORG: serres
+      DOCKER_INFLUXDB_INIT_BUCKET: telemetry
+      DOCKER_INFLUXDB_INIT_RETENTION: "0"
+      DOCKER_INFLUXDB_INIT_ADMIN_TOKEN: my-super-secret-admin-token-CHANGE-ME
+    healthcheck:
+      test: ["CMD", "influx", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+    profiles: ["analytics"]
+    networks:
+      - serre-net
+
+  # ── Grafana (profil "analytics") ──────────────────────────────────────────────
+  # Dashboards cross-customer pour le Tenant Admin.
+  # UI : http://localhost:3000  (admin / Grafana2026!)
+  # Datasource et dashboard pré-configurés via docker/grafana/provisioning/.
+  grafana:
+    image: grafana/grafana:latest
+    container_name: serre-grafana
+    ports:
+      - "3000:3000"
+    volumes:
+      - ./docker/grafana/data:/var/lib/grafana
+      - ./docker/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./docker/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    environment:
+      GF_SECURITY_ADMIN_USER: admin
+      GF_SECURITY_ADMIN_PASSWORD: Grafana2026!
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_INSTALL_PLUGINS: ""
+    depends_on:
+      influxdb:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["analytics"]
+    networks:
+      - serre-net
+
+  # ── Collector MQTT → InfluxDB (profil "analytics") ────────────────────────────
+  # S'abonne à serres/#, parse les topics multi-customer, écrit dans InfluxDB.
+  # Tags InfluxDB : customer, site, serre, zone.
+  collector:
+    build: ../collector
+    container_name: serre-collector
+    environment:
+      MQTT_BROKER: mosquitto
+      MQTT_PORT: "1883"
+      INFLUX_URL: http://influxdb:8086
+      INFLUX_TOKEN: my-super-secret-admin-token-CHANGE-ME
+      INFLUX_ORG: serres
+      INFLUX_BUCKET: telemetry
+    depends_on:
+      mosquitto:
+        condition: service_healthy
+      influxdb:
+        condition: service_healthy
+    restart: unless-stopped
+    profiles: ["analytics"]
+    networks:
+      - serre-net
+
   # ── Simulateurs ESP32 (profil "sim") ─────────────────────────────────────────
   # Convention de nommage : simulator-<customer>-<zone>
   # Pour ajouter un 4e simulateur : copier un bloc, ajuster CUSTOMER/SITE/SERRE/ZONE.
 
   simulator-c-jean-zone1:
-    build: ./simulator
+    build: ../simulator
     container_name: serre-sim-c-jean-zone1
     environment:
       MQTT_BROKER: mosquitto
@@ -123,7 +203,7 @@ services:
       - serre-net
 
   simulator-c-jean-zone2:
-    build: ./simulator
+    build: ../simulator
     container_name: serre-sim-c-jean-zone2
     environment:
       MQTT_BROKER: mosquitto
@@ -142,7 +222,7 @@ services:
       - serre-net
 
   simulator-c-acme-zone1:
-    build: ./simulator
+    build: ../simulator
     container_name: serre-sim-c-acme-zone1
     environment:
       MQTT_BROKER: mosquitto
@@ -157,6 +237,31 @@ services:
         condition: service_healthy
     restart: unless-stopped
     profiles: ["sim"]
+    networks:
+      - serre-net
+
+  # ── ESPHome — dashboard firmware (profil "firmware") ─────────────────────────
+  # Compile les YAML ESP32 en firmware .bin et propose un OTA intégré.
+  # UI : http://localhost:6052  (admin / Esphome2026!)
+  #
+  # Note réseau : network_mode: host est recommandé sur Linux (mDNS + scan LAN natif).
+  # Sur Windows/Docker Desktop (environnement actuel) : non supporté → on utilise
+  # ports + networks. Pour passer en mode host sur Linux, commenter ports/networks
+  # et décommenter la ligne network_mode ci-dessous.
+  esphome:
+    image: ghcr.io/esphome/esphome:latest
+    container_name: serre-esphome
+    # network_mode: host   # Linux uniquement — décommenter pour mDNS
+    ports:
+      - "6052:6052"
+    volumes:
+      - ../firmware:/config
+    privileged: true       # nécessaire pour flash USB (/dev/ttyUSB*)
+    environment:
+      USERNAME: admin
+      PASSWORD: Esphome2026!
+    restart: unless-stopped
+    profiles: ["firmware"]
     networks:
       - serre-net
 
